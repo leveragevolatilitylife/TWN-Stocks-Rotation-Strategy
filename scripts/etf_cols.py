@@ -27,7 +27,7 @@ HEAD = {
     'BW': '00682U\nopen price (N)', 'BX': '00682U\nclose price (N-1)', 'BY': '00682U\n60MA\n(基於前日收盤)', 'BZ': '00682U\n60MA乖離\n(基於前日收盤)',
 }
 ETFS = [('00635U', 'BS', 'BT', 'BU', 'BV'), ('00682U', 'BW', 'BX', 'BY', 'BZ')]
-S_PRICE, S_NUM, S_PCT, S_HEAD, S_DASH = 86, 87, 123, 46, 58
+S_PRICE, S_NUM, S_PCT, S_HEAD, S_DASH = 87, 87, 123, 46, 58   # 87＝0.00 數字格式（86 是日期格式，會讓開盤價顯示成日期）
 
 
 def log(*a):
