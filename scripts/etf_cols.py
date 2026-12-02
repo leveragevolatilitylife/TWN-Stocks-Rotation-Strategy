@@ -98,7 +98,8 @@ def put_cells(row_xml, new):
     return head + ''.join(cells[c] for c in sorted(cells, key=colnum)) + tail
 
 
-def sync(path, fed_path=None, pce_path=None):
+def sync(path, fed_path=None, pce_path=None, opens=None):
+    """opens：{'date': 'YYYY-MM-DD', '00635U': 開盤價, '00682U': 開盤價} — 當天 K 棒資料尚未入庫時，暫以此作為該日開盤價（盤中由 daily_update 提供）"""
     path = str(path)
     with zipfile.ZipFile(path) as z:
         xml = z.read(SHEET).decode('utf-8')
@@ -127,6 +128,8 @@ def sync(path, fed_path=None, pce_path=None):
     fed_d = [d for d, _ in fed] if fed else []
     pce_d = [d for d, _ in pce] if pce else []
 
+    old_open = {(m.group(1), int(m.group(2))): float(m.group(3))
+                for m in re.finditer(r'<c r="(BS|BW)(\d+)"[^>]*?>\s*<v>([\d.]+)</v>', xml)}
     vals = {}   # (row) -> {col: number|None}
     for r, d in rows:
         v = {}
@@ -149,6 +152,10 @@ def sync(path, fed_path=None, pce_path=None):
                 op = pc                                   # 當天休市：開盤以前日收盤代入
             else:
                 op = None                                 # 尚未有當天資料
+            if op is None and opens and opens.get('date') == d and opens.get(sym):
+                op = float(opens[sym])
+            if op is None:                                # 已有的開盤價不要被清掉（例如盤中填入、K 棒資料尚未更新）
+                op = old_open.get((c_open, r))
             vals[r][c_open], vals[r][c_pc] = op, pc
         last = rows[-1][0]
         for r, _ in rows:

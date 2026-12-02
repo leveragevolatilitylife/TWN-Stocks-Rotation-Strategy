@@ -438,10 +438,27 @@ def check_recalculated(path, expect):
 
 
 # ---------------------------------------------------------------- modes
-def etf_sync(path):
+def etf_opens(today):
+    """00635U / 00682U 今日開盤價（Yahoo，與 0050 開盤同一時間點取得）；取不到的略過，之後由 14:40 的 K 棒排程補上"""
+    out = {'date': today.isoformat()}
+    for sym in ('00635U', '00682U'):
+        try:
+            j = json.loads(http(f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}.TW?range=5d&interval=1d', tries=2))
+            res = j['chart']['result'][0]
+            q = res['indicators']['quote'][0]
+            for ts, o in zip(res['timestamp'], q['open']):
+                if dt.datetime.fromtimestamp(ts, TPE).date() == today and o:
+                    out[sym] = round(float(o), 2)
+            log(f'{sym} open (Yahoo):', out.get(sym))
+        except Exception as e:  # noqa: BLE001
+            log(f'WARN {sym} open unavailable:', e)
+    return out
+
+
+def etf_sync(path, opens=None):
     """FED / PCE / 00635U / 00682U 欄位（BQ:BZ）：盡力而為，失敗只記警告，不影響主流程"""
     try:
-        etf_cols.sync(path)
+        etf_cols.sync(path, opens=opens)
     except Exception as e:  # noqa: BLE001
         log('WARN etf_cols sync skipped:', e)
 
@@ -548,7 +565,7 @@ def mode_open(a, today):
         raise Fail(f'open {o} deviates >{TW_LIMIT:.1%} from previous close {bb}')
     tmp = str(Path(a.file).with_suffix('.new.xlsx'))
     daily_row.cmd_set(SimpleNamespace(src=a.file, dst=tmp, expect_az=today.isoformat(), set=[f'BA={o}']))
-    etf_sync(tmp)
+    etf_sync(tmp, etf_opens(today))
     recalc(tmp)
     check_recalculated(tmp, {'AZ5': today, 'BA5': o})
     if not a.dry_run:
