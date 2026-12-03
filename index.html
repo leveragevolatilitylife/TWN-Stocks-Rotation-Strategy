@@ -1495,7 +1495,8 @@ function renderDashboard(DATA){
           scale.ticks = t;
         } : undefined;
         x.ticks = Object.assign({}, x.ticks, {source:'auto', autoSkip:false, maxRotation:0, color:COLORS.muted,
-          callback: monthStep ? function(v, i){ const d=new Date(v); return (d.getMonth()===0 || i===0) ? [MON[d.getMonth()], String(d.getFullYear())] : MON[d.getMonth()]; } : undefined});
+          callback: monthStep ? function(v, i){ const d=new Date(v); return (d.getMonth()===0 || i===0) ? [MON[d.getMonth()], String(d.getFullYear())] : MON[d.getMonth()]; }
+            : function(v){ return String(new Date(v).getFullYear()); }});   // 超過約 6 年只標年份（不可設 undefined，否則會顯示成毫秒時間戳）
       });
       chartEtfMa.options.scales.x.ticks.display = false;   // 上圖只留格線，標籤顯示在下方乖離率圖
     }
