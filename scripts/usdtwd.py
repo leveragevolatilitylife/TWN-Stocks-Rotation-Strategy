@@ -22,8 +22,19 @@ def fetch(rng):
                 if out:
                     return out
             except Exception as e:  # noqa: BLE001
-                last = e; time.sleep(3 * (i + 1))
+                last = e; time.sleep(10 * (i + 1) if '429' in str(e) else 3 * (i + 1))
     raise RuntimeError(f'Yahoo TWD=X failed: {last}')
+
+
+def fred():
+    """備援：FRED DEXTAUS（New Taipei Dollar per USD，日資料，落後約 1 週；只用來補歷史與 Yahoo 失敗時墊底）"""
+    req = urllib.request.Request('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXTAUS', headers={'User-Agent': UA})
+    out = {}
+    for r in list(csv.reader(urllib.request.urlopen(req, timeout=60).read().decode().splitlines()))[1:]:
+        try:
+            if 20 < float(r[1]) < 60: out[r[0]] = round(float(r[1]), 4)
+        except (ValueError, IndexError): pass
+    return out
 
 
 def load():
@@ -35,8 +46,16 @@ def load():
 
 def main(mode='update'):
     old = load()
-    new = fetch('max' if (mode == 'backfill' or not old) else '1mo')
-    merged = {**old, **new}
+    full = mode == 'backfill' or not old
+    base, new = {}, {}
+    if full:
+        try: base = fred(); print('FRED rows', len(base))
+        except Exception as e: print('WARN FRED failed:', e)
+    try: new = fetch('max' if full else '1mo')
+    except Exception as e:
+        print('WARN', e)
+        if not base and not old: raise
+    merged = {**base, **old, **new}
     if merged == old:
         print('no change'); return
     with open(PATH, 'w', encoding='utf-8', newline='') as f:
