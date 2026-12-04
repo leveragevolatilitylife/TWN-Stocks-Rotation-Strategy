@@ -96,8 +96,10 @@ def yahoo_bars(stock):
 
 
 def fetch_month(stock, y, m):
-    if stock in TPEX:
-        return fetch_tpex_month(stock, y, m)
+    if stock in TPEX:      # 先試 TWSE（00865B 實際在 TWSE 有資料時），沒有再退到櫃買／Yahoo
+        url = f'https://www.twse.com.tw/exchangeReport/STOCK_DAY?response=json&date={y}{m:02d}01&stockNo={stock}'
+        got = o.parse_month(json.loads(o.http(url)))
+        return got or fetch_tpex_month(stock, y, m)
     url = f'https://www.twse.com.tw/exchangeReport/STOCK_DAY?response=json&date={y}{m:02d}01&stockNo={stock}'
     return o.parse_month(json.loads(o.http(url)))
 
