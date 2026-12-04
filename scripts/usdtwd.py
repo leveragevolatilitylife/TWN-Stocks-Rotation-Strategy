@@ -10,7 +10,7 @@ UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.3
 def fetch(rng):
     last = None
     for host in ('query1', 'query2'):
-        for i in range(5):
+        for i in range(3):
             try:
                 req = urllib.request.Request(f'https://{host}.finance.yahoo.com/v8/finance/chart/TWD=X?range={rng}&interval=1d', headers={'User-Agent': UA})
                 j = json.loads(urllib.request.urlopen(req, timeout=45).read().decode())
@@ -22,7 +22,7 @@ def fetch(rng):
                 if out:
                     return out
             except Exception as e:  # noqa: BLE001
-                last = e; time.sleep(45 * (i + 1) if '429' in str(e) else 3 * (i + 1))
+                last = e; time.sleep(15 * (i + 1) if '429' in str(e) else 3 * (i + 1))
     raise RuntimeError(f'Yahoo TWD=X failed: {last}')
 
 
