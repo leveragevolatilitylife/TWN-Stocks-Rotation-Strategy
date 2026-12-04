@@ -14,6 +14,9 @@ on:
       start:
         description: 'backfill 起始月份 (YYYY-MM)'
         default: '2015-01'
+      etf_only:
+        description: '只補指定 ETF（如 00865B；留空＝0050 與全部 ETF）'
+        default: ''
 permissions:
   contents: write
 concurrency:
@@ -34,14 +37,17 @@ jobs:
         run: |
           MODE='${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'update' }}'
           START='${{ github.event_name == 'workflow_dispatch' && inputs.start || '2015-01' }}'
-          if [ "$MODE" = "backfill" ]; then python3 scripts/ohlc_0050.py backfill --start "$START"; python3 scripts/ohlc_0050.py validate
+          ONLY='${{ github.event_name == 'workflow_dispatch' && inputs.etf_only || '' }}'
+          if [ -n "$ONLY" ]; then echo "etf_only=$ONLY：略過 0050"
+          elif [ "$MODE" = "backfill" ]; then python3 scripts/ohlc_0050.py backfill --start "$START"; python3 scripts/ohlc_0050.py validate
           elif [ "$MODE" = "validate" ]; then python3 scripts/ohlc_0050.py validate
           else python3 scripts/ohlc_0050.py update; fi
       - name: fetch 00635U / 00682U OHLC
         continue-on-error: true
         run: |
           MODE='${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'update' }}'
-          if [ "$MODE" = "backfill" ]; then python3 scripts/ohlc_etf.py backfill
+          ONLY='${{ github.event_name == 'workflow_dispatch' && inputs.etf_only || '' }}'; EXTRA=""; [ -n "$ONLY" ] && EXTRA="--stock $ONLY --start 2019-11"
+          if [ "$MODE" = "backfill" ]; then python3 scripts/ohlc_etf.py backfill $EXTRA
           elif [ "$MODE" = "update" ]; then python3 scripts/ohlc_etf.py update; fi
       - name: sync FED / PCE / ETF columns into latest.xlsx
         continue-on-error: true
