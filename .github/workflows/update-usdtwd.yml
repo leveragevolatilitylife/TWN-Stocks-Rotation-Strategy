@@ -1,0 +1,32 @@
+# USD/TWD 日收盤（Yahoo TWD=X）→ data/usdtwd.csv，供儀表板「前一晚美股收盤數據」的 USD/TWD 卡使用。不動 data/latest.xlsx。
+name: update-usdtwd
+on:
+  schedule:            # UTC；台北 = UTC+8
+    - cron: '15 0 * * 2-6'    # 08:15（前一晚收盤後）
+    - cron: '40 6 * * 1-5'    # 14:40（備援）
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'update / backfill'
+        default: 'update'
+permissions:
+  contents: write
+concurrency:
+  group: data-update
+  cancel-in-progress: false
+jobs:
+  usdtwd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python3 -I scripts/usdtwd.py ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'update' }}
+      - name: commit
+        run: |
+          git config user.name github-actions; git config user.email actions@github.com
+          git add data/usdtwd.csv
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -q -m "更新 USD/TWD ($(TZ=Asia/Taipei date +%F))"
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break || sleep 5; done

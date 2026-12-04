@@ -752,6 +752,28 @@ function renderDashboard(DATA){
     }
   }
 
+  /* ---------- USD/TWD：風險＝近 20 個交易日升貶幅度（USD/TWD 上升＝台幣貶值＝風險升高），以近 1000 個交易日的 20 日變動分布取百分位，色階與 VIX 數據一致 ---------- */
+  if(FX.length>=60){
+    const A = latest.date, N = 20;
+    let i = -1; for(let k=0;k<FX.length;k++){ if(FX[k].d<=A) i=k; else break; }
+    if(i>=N && (Date.parse(A)-Date.parse(FX[i].d))/864e5 <= 7){
+      const chg = k => FX[k].c/FX[k-N].c - 1;
+      const hist = []; for(let k=Math.max(N,i-999); k<=i; k++) hist.push(chg(k));
+      const v = FX[i].c, ch = chg(i), pv = FX[i-1].c;
+      const sorted = hist.slice().sort((x,y)=>x-y);
+      const med = sorted.length%2 ? sorted[(sorted.length-1)/2] : (sorted[sorted.length/2-1]+sorted[sorted.length/2])/2;
+      const rank = sorted.filter(x=>x<=ch).length / sorted.length;
+      const up = v>pv, same = v===pv;
+      const pc = x => (x>=0?'+':'')+(x*100).toFixed(2)+'%';
+      const card = document.createElement('div');
+      card.className = 'metric-card';
+      card.style.cssText = riskBg(rank, 'lower');
+      const stale = FX[i].d!==A ? `<div class="mr"><span>資料日</span><b>${FX[i].d.slice(2)}</b></div>` : '';
+      card.innerHTML = `<div class="label">USD/TWD（近20日升貶）</div><div class="value ${same?'':(up?'up risk-up':'down risk-down')}">${v.toFixed(3)}</div><div class="meta"><div class="mr"><span>20日變動</span><b>${pc(ch)}</b></div><div class="mr"><span>中位數</span><b>${pc(med)}</b></div><div class="mr"><span>百分位</span><b>${Math.round(rank*1000)/10}%</b></div>${stale}</div>`;
+      grid.appendChild(card);
+    }
+  }
+
   /* ---------- strategy signals: thermometer-style gauges ---------- */
   const stratGrid = document.getElementById('strat-grid');
   const gaugeBox = document.getElementById('strat-gauges');
@@ -1660,6 +1682,14 @@ async function loadOhlc(){
     OHLC = lines.map(l=>{ const [d,o,h,lo,c]=l.split(','); return {date:d, o:+o, h:+h, l:+lo, c:+c}; }).filter(r=>r.date && isFinite(r.o+r.h+r.l+r.c));
   }catch(e){ console.warn('0050 K 棒資料載入失敗，改用折線圖：', e); OHLC = []; }
 }
+/* ---- USD/TWD 日收盤（data/usdtwd.csv，由 update-usdtwd 排程取自 Yahoo TWD=X）---- */
+let FX = [];
+async function loadFx(){
+  try{
+    const t = await fetch('data/usdtwd.csv', {cache:'no-cache'}).then(r=>{ if(!r.ok) throw new Error('usdtwd '+r.status); return r.text(); });
+    FX = t.trim().split(/\r?\n/).slice(1).map(l=>{ const a=l.split(','); return {d:a[0], c:+a[1]}; }).filter(x=>x.d && isFinite(x.c) && x.c>0).sort((a,b)=>a.d<b.d?-1:1);
+  }catch(e){ console.warn('USD/TWD 資料載入失敗，略過該卡：', e); FX = []; }
+}
 /* ---- Hybrid III（測試中）：Hybrid + FED 升息期且 PCE≥3% 時，00635U 破 60MA → 00682U ----
    規則與資料來源同回測平台：FED 決議／PCE 取自回測平台 repo 的 src/data（單一來源，自動更新），00635U 收盤取自 data/00635u_ohlc.csv */
 const H3_BASE = 'https://raw.githubusercontent.com/leveragevolatilitylife/TWN-rotation-strategy-backtester/main/src/data/';
@@ -1710,7 +1740,7 @@ function augmentHybrid3(D){
     // never missed) but still lets the browser reuse the cached file body
     // via a 304 when it hasn't changed — much faster than 'no-store',
     // which would re-download the full file every single time.
-    const [res] = await Promise.all([fetch(DATA_URL, {cache:'no-cache'}), loadOhlc(), loadEtfOhlc(), loadH3()]);
+    const [res] = await Promise.all([fetch(DATA_URL, {cache:'no-cache'}), loadOhlc(), loadEtfOhlc(), loadH3(), loadFx()]);
     if(!res.ok) throw new Error('HTTP ' + res.status);
     const buf = await res.arrayBuffer();
     const data = parseWorkbookBuffer(buf);
