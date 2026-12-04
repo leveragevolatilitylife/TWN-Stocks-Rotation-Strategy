@@ -47,7 +47,12 @@ def fetch_tpex_month(stock, y, m):
     for url in (f'https://www.tpex.org.tw/www/zh-tw/afterTrading/tradingStock?code={stock}&date={y}/{m:02d}/01&response=json',
                 f'https://www.tpex.org.tw/web/stock/aftertrading/daily_trading_info/st43_result.php?l=zh-tw&d={y-1911}/{m:02d}&stkno={stock}'):
         try:
-            j = json.loads(o.http(url))
+            txt = o.http(url)
+            try:
+                j = json.loads(txt)
+            except ValueError:
+                o.log(f'{stock} TPEx non-JSON from {url.split("?")[0].rsplit("/", 1)[-1]}: {txt[:160]!r}')
+                raise
             data = (j['tables'][0]['data'] if j.get('tables') else j.get('aaData')) or []
             out = []
             for r in data:
@@ -64,8 +69,29 @@ def fetch_tpex_month(stock, y, m):
             last = 'empty'
         except Exception as e:  # noqa: BLE001
             last = e
-    o.log(f'{stock} {y}-{m:02d}: TPEx failed ({last})')
-    return []
+    o.log(f'{stock} {y}-{m:02d}: TPEx failed ({last}); trying Yahoo')
+    return [r for r in yahoo_bars(stock) if (r[0].year, r[0].month) == (y, m)]
+
+
+_yb = {}
+
+
+def yahoo_bars(stock):
+    """備援：Yahoo {code}.TWO 日 K（全期間一次抓，快取）。"""
+    if stock not in _yb:
+        _yb[stock] = []
+        for host in ('query1', 'query2'):
+            try:
+                j = json.loads(o.http(f'https://{host}.finance.yahoo.com/v8/finance/chart/{stock}.TWO?range=max&interval=1d', tries=2))
+                res = j['chart']['result'][0]; q = res['indicators']['quote'][0]
+                for ts, op, h, l, c in zip(res['timestamp'], q['open'], q['high'], q['low'], q['close']):
+                    if None not in (op, h, l, c):
+                        _yb[stock].append((dt.datetime.fromtimestamp(ts, dt.timezone(dt.timedelta(hours=8))).date(), round(op, 2), round(h, 2), round(l, 2), round(c, 2)))
+                break
+            except Exception as e:  # noqa: BLE001
+                o.log(f'{stock} Yahoo failed: {e}')
+        o.log(f'{stock} Yahoo bars: {len(_yb[stock])}')
+    return _yb[stock]
 
 
 def fetch_month(stock, y, m):
