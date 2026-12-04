@@ -67,6 +67,7 @@ def fetch_tpex_month(stock, y, m):
             if out:
                 return out
             last = 'empty'
+            o.log(f'{stock} TPEx empty from {url.split("?")[0].rsplit("/", 1)[-1]}: {txt[:300]!r}')
         except Exception as e:  # noqa: BLE001
             last = e
     o.log(f'{stock} {y}-{m:02d}: TPEx failed ({last}); trying Yahoo')
@@ -80,9 +81,9 @@ def yahoo_bars(stock):
     """備援：Yahoo {code}.TWO 日 K（全期間一次抓，快取）。"""
     if stock not in _yb:
         _yb[stock] = []
-        for host in ('query1', 'query2'):
+        for host, suf in (('query1', 'TWO'), ('query2', 'TWO'), ('query1', 'TW'), ('query2', 'TW')):
             try:
-                j = json.loads(o.http(f'https://{host}.finance.yahoo.com/v8/finance/chart/{stock}.TWO?range=max&interval=1d', tries=2))
+                j = json.loads(o.http(f'https://{host}.finance.yahoo.com/v8/finance/chart/{stock}.{suf}?range=max&interval=1d', tries=2))
                 res = j['chart']['result'][0]; q = res['indicators']['quote'][0]
                 for ts, op, h, l, c in zip(res['timestamp'], q['open'], q['high'], q['low'], q['close']):
                     if None not in (op, h, l, c):

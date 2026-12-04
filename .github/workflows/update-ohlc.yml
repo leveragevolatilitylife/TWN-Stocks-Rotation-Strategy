@@ -46,7 +46,8 @@ jobs:
         continue-on-error: true
         run: |
           MODE='${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'update' }}'
-          ONLY='${{ github.event_name == 'workflow_dispatch' && inputs.etf_only || '' }}'; EXTRA=""; [ -n "$ONLY" ] && EXTRA="--stock $ONLY --start 2019-11"
+          START='${{ github.event_name == 'workflow_dispatch' && inputs.start || '2015-01' }}'
+          ONLY='${{ github.event_name == 'workflow_dispatch' && inputs.etf_only || '' }}'; EXTRA=""; [ -n "$ONLY" ] && EXTRA="--stock $ONLY --start $START"
           if [ "$MODE" = "backfill" ]; then python3 scripts/ohlc_etf.py backfill $EXTRA
           elif [ "$MODE" = "update" ]; then python3 scripts/ohlc_etf.py update; fi
       - name: sync FED / PCE / ETF columns into latest.xlsx
