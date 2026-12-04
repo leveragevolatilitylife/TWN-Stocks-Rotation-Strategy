@@ -28,9 +28,16 @@ def fetch(rng):
 
 def fred():
     """備援：FRED DEXTAUS（New Taipei Dollar per USD，日資料，落後約 1 週；只用來補歷史與 Yahoo 失敗時墊底）"""
-    req = urllib.request.Request('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXTAUS', headers={'User-Agent': UA})
     out = {}
-    for r in list(csv.reader(urllib.request.urlopen(req, timeout=60).read().decode().splitlines()))[1:]:
+    for i in range(3):
+        try:
+            req = urllib.request.Request('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXTAUS&cosd=2007-01-01', headers={'User-Agent': UA})
+            txt = urllib.request.urlopen(req, timeout=120).read().decode(); break
+        except Exception as e:  # noqa: BLE001
+            print('FRED retry', i, e); time.sleep(10)
+    else:
+        raise RuntimeError('FRED unreachable')
+    for r in list(csv.reader(txt.splitlines()))[1:]:
         try:
             if 20 < float(r[1]) < 60: out[r[0]] = round(float(r[1]), 4)
         except (ValueError, IndexError): pass
