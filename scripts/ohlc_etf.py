@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""00635U / 00682U 每日 OHLC -> data/00635u_ohlc.csv、data/00682u_ohlc.csv
+"""00635U / 00682U / 00865B 每日 OHLC -> data/00635u_ohlc.csv、00682u_ohlc.csv、00865b_ohlc.csv（00865B 為櫃買掛牌，改抓 TPEx）
 （給網站「ETF 60MA 與 BIAS」面板的 K 棒，以及 Hybrid III 的 60MA 防禦判斷使用；與 data/latest.xlsx 彼此獨立）
 
   python3 scripts/ohlc_etf.py update                    只抓本月與上月（每天排程用）
@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ohlc_0050 as o  # noqa: E402
 
 DATA = Path(__file__).resolve().parent.parent / 'data'
-STOCKS = {'00635U': '2014-04', '00682U': '2017-06'}   # 代號 -> 預設回補起始月（約上市月份）
+STOCKS = {'00635U': '2014-04', '00682U': '2017-06', '00865B': '2019-11'}   # 代號 -> 預設回補起始月（約上市月份）
 
 
 def path(stock):
@@ -38,7 +38,39 @@ def write_csv(stock, rows):
             w.writerow([d.isoformat()] + [f'{v:.4f}'.rstrip('0').rstrip('.') for v in rows[d]])
 
 
+TPEX = {'00865B'}   # 櫃買（TPEx）掛牌：TWSE 查不到，改用櫃買中心日成交資訊
+
+
+def fetch_tpex_month(stock, y, m):
+    """櫃買中心個股日成交資訊（新舊兩種端點都試）；欄位順序：日期、股數、金額、開、高、低、收、漲跌、筆數"""
+    last = None
+    for url in (f'https://www.tpex.org.tw/www/zh-tw/afterTrading/tradingStock?code={stock}&date={y}/{m:02d}/01&response=json',
+                f'https://www.tpex.org.tw/web/stock/aftertrading/daily_trading_info/st43_result.php?l=zh-tw&d={y-1911}/{m:02d}&stkno={stock}'):
+        try:
+            j = json.loads(o.http(url))
+            data = (j['tables'][0]['data'] if j.get('tables') else j.get('aaData')) or []
+            out = []
+            for r in data:
+                ds = str(r[0]).strip()
+                if '/' not in ds:
+                    continue
+                yy, mm, dd = (int(x) for x in ds.split('/'))
+                yy = yy + 1911 if yy < 1911 else yy
+                op, h, l, c = (o.fnum(r[i]) for i in (3, 4, 5, 6))
+                if None not in (op, h, l, c):
+                    out.append((dt.date(yy, mm, dd), op, h, l, c))
+            if out:
+                return out
+            last = 'empty'
+        except Exception as e:  # noqa: BLE001
+            last = e
+    o.log(f'{stock} {y}-{m:02d}: TPEx failed ({last})')
+    return []
+
+
 def fetch_month(stock, y, m):
+    if stock in TPEX:
+        return fetch_tpex_month(stock, y, m)
     url = f'https://www.twse.com.tw/exchangeReport/STOCK_DAY?response=json&date={y}{m:02d}01&stockNo={stock}'
     return o.parse_month(json.loads(o.http(url)))
 

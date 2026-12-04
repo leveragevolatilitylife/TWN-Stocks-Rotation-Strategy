@@ -420,6 +420,7 @@ footer p{margin:4px 0;}
           <button type="button" data-sym="0050" class="active">0050</button>
           <button type="button" data-sym="00635U">00635U</button>
           <button type="button" data-sym="00682U">00682U</button>
+          <button type="button" data-sym="00865B">00865B</button>
         </div>
       </div>
       <div class="chart-inner" style="height:320px"><canvas id="chart-etfma"></canvas></div>
@@ -611,6 +612,7 @@ function extractFromAOA(aoa){
       fed:num(cell(r,69)), pce:num(cell(r,70)),
       e35_open:num(cell(r,71)), e35_pc:num(cell(r,72)), e35_ma:num(cell(r,73)), e35_bias:num(cell(r,74)),
       e82_open:num(cell(r,75)), e82_pc:num(cell(r,76)), e82_ma:num(cell(r,77)), e82_bias:num(cell(r,78)),
+      e865_open:num(cell(r,79)), e865_pc:num(cell(r,80)), e865_ma:num(cell(r,81)), e865_bias:num(cell(r,82)),
       strat: STRAT_COLS.map(([hc,pc])=> [cell(r,hc), cell(r,pc)]),
       az_date: fmtDate(cell(r,52)),   // AZ：該列策略持倉實際生效的台股交易日（當天）
     });
@@ -1373,6 +1375,10 @@ function renderDashboard(DATA){
     {key:'e82_pc', label:'00682U收盤價(N-1)', d:2},
     {key:'e82_ma', label:'00682U 60MA(前日收盤)', d:2},
     {key:'e82_bias', label:'00682U 60MA乖離%(前日收盤)', pct:true, d:2},
+    {key:'e865_open', label:'00865B開盤價(N)', d:2},
+    {key:'e865_pc', label:'00865B收盤價(N-1)', d:2},
+    {key:'e865_ma', label:'00865B 60MA(前日收盤)', d:2},
+    {key:'e865_bias', label:'00865B 60MA乖離%(前日收盤)', pct:true, d:2},
     {key:'vix9d', label:'VIX9D', d:2, bias:'lower'},
     {key:'vix', label:'VIX', d:2, bias:'lower'},
     {key:'vix3m', label:'VIX3M', d:2, bias:'lower'},
@@ -1537,7 +1543,7 @@ function renderDashboard(DATA){
       chartEtfMa.options.plugins.title.text = title;
     };
     const sel = etfSym;
-    document.getElementById('etf-panel-title').textContent = sel==='0050' ? '0050 60MA & BIAS' : `${sel} 60MA & BIAS（Hybrid III 監控標的）`;
+    document.getElementById('etf-panel-title').textContent = sel==='0050' ? '0050 60MA & BIAS' : (sel==='00865B' ? `${sel} 60MA & BIAS（美元／短債替代標的）` : `${sel} 60MA & BIAS（Hybrid III 監控標的）`);
     [...document.querySelectorAll('#etf-sym-toggle button')].forEach(b=>b.classList.toggle('active', b.dataset.sym===sel));
     if(sel!=='0050'){
       // 00635U / 00682U：標準 60 日均線（含當日收盤）；乖離率 = 收盤 ÷ 60MA − 1。
@@ -1663,7 +1669,7 @@ function showLoadError(msg){
    visitor sees the same, currently-published data ---------- */
 const DATA_URL = 'data/latest.xlsx';
 let OHLC = [];   // 0050 日 K：[{date:'YYYY-MM-DD', o,h,l,c}]，來自 data/0050_ohlc.csv（缺檔時退回折線圖）
-let OHLC_ETF = {'00635U':[], '00682U':[]};   // Hybrid III 監控的兩檔 ETF 日 K（未還原原始價），供「ETF 60MA & BIAS」面板切換
+let OHLC_ETF = {'00635U':[], '00682U':[], '00865B':[]};   // Hybrid III 監控的兩檔 ETF 日 K（未還原原始價），供「ETF 60MA & BIAS」面板切換
 async function loadEtfOhlc(){
   await Promise.all(Object.keys(OHLC_ETF).map(async sym=>{
     try{

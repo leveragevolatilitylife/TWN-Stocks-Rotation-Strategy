@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把 FED 利率、美國 PCE、00635U / 00682U 的開盤價／前日收盤／60MA／乖離率寫進 data/latest.xlsx（sheet 'VIX期貨數據' 的 BQ:BZ 欄）。
+"""把 FED 利率、美國 PCE、00635U / 00682U 的開盤價／前日收盤／60MA／乖離率寫進 data/latest.xlsx（sheet 'VIX期貨數據' 的 BQ:CD 欄）。
 
   python3 -I scripts/etf_cols.py sync [FILE] [--fed fed_rates.json] [--pce us_pce.json]
 
@@ -8,6 +8,7 @@
   BR 美國 PCE 年增率（%，可取得日 ≤ N 的最新值）
   BS/BT/BU/BV   00635U：開盤價(N)、收盤價(N-1)、60MA（基於前日收盤）、乖離率（基於前日收盤）
   BW/BX/BY/BZ   00682U：同上
+  CA/CB/CC/CD   00865B：同上（櫃買掛牌，資料 data/00865b_ohlc.csv）
 價格來自 data/00635u_ohlc.csv、data/00682u_ohlc.csv。休市日（無 K 棒）開盤價以前日收盤代入，與 0050 的 BA 欄做法相同。
 60MA／乖離率寫成與 BC／BE 欄相同形式的 Excel 公式（往下取 60 列，不足 60 筆留白）並同步寫入快取值，因此不必重新計算即可被網頁讀取。
 只改 sheet1.xml 的這幾欄（樣式、其他公式、條件格式都不動）；可重複執行。FED／PCE 讀不到時略過該兩欄，其餘照常。
@@ -20,13 +21,15 @@ SHEET = 'xl/worksheets/sheet1.xml'
 RAW = 'https://raw.githubusercontent.com/leveragevolatilitylife/TWN-rotation-strategy-backtester/main/src/data/'
 FIRST = 5
 # 欄位定義
-COLS = ['BQ', 'BR', 'BS', 'BT', 'BU', 'BV', 'BW', 'BX', 'BY', 'BZ']
+COLS = ['BQ', 'BR', 'BS', 'BT', 'BU', 'BV', 'BW', 'BX', 'BY', 'BZ', 'CA', 'CB', 'CC', 'CD']
 HEAD = {
     'BQ': 'FED 利率\n(目標區間中點)', 'BR': '美國 PCE\n年增率(%)',
     'BS': '00635U\nopen price (N)', 'BT': '00635U\nclose price (N-1)', 'BU': '00635U\n60MA\n(基於前日收盤)', 'BV': '00635U\n60MA乖離\n(基於前日收盤)',
     'BW': '00682U\nopen price (N)', 'BX': '00682U\nclose price (N-1)', 'BY': '00682U\n60MA\n(基於前日收盤)', 'BZ': '00682U\n60MA乖離\n(基於前日收盤)',
+    'CA': '00865B\nopen price (N)', 'CB': '00865B\nclose price (N-1)', 'CC': '00865B\n60MA\n(基於前日收盤)', 'CD': '00865B\n60MA乖離\n(基於前日收盤)',
 }
-ETFS = [('00635U', 'BS', 'BT', 'BU', 'BV'), ('00682U', 'BW', 'BX', 'BY', 'BZ')]
+ETFS = [('00635U', 'BS', 'BT', 'BU', 'BV'), ('00682U', 'BW', 'BX', 'BY', 'BZ'), ('00865B', 'CA', 'CB', 'CC', 'CD')]
+OPEN_C = {e[1] for e in ETFS}; PC_C = {e[2]: e for e in ETFS}; MA_C = {e[3]: e for e in ETFS}; BIAS_C = {e[4]: e for e in ETFS}
 S_PRICE, S_NUM, S_PCT, S_HEAD, S_DASH = 87, 87, 123, 46, 58   # 87＝0.00 數字格式（86 是日期格式，會讓開盤價顯示成日期）
 
 
@@ -129,7 +132,7 @@ def sync(path, fed_path=None, pce_path=None, opens=None):
     pce_d = [d for d, _ in pce] if pce else []
 
     old_open = {(m.group(1), int(m.group(2))): float(m.group(3))
-                for m in re.finditer(r'<c r="(BS|BW)(\d+)"[^>]*?>\s*<v>([\d.]+)</v>', xml)}
+                for m in re.finditer(r'<c r="(BS|BW|CA)(\d+)"[^>]*?>\s*<v>([\d.]+)</v>', xml)}
     vals = {}   # (row) -> {col: number|None}
     for r, d in rows:
         v = {}
@@ -181,15 +184,15 @@ def sync(path, fed_path=None, pce_path=None, opens=None):
                     continue                                # 讀不到就保留原狀
                 if c in ('BQ', 'BR'):
                     new[c] = cell_num(ref, S_NUM, v[c]) if v.get(c) is not None else cell_blank(ref, S_NUM)
-                elif c in ('BS', 'BW'):
+                elif c in OPEN_C:
                     new[c] = cell_num(ref, S_PRICE, v[c]) if v.get(c) is not None else cell_blank(ref, S_PRICE)
-                elif c in ('BT', 'BX'):
+                elif c in PC_C:
                     new[c] = cell_num(ref, S_NUM, v[c]) if v.get(c) is not None else cell_blank(ref, S_NUM)
-                elif c in ('BU', 'BY'):
-                    pc = {'BU': 'BT', 'BY': 'BX'}[c]
+                elif c in MA_C:
+                    pc = MA_C[c][2]
                     new[c] = cell_formula(ref, S_NUM, f'IF(COUNT({pc}{r}:{pc}{r+59})<60,"",AVERAGE({pc}{r}:{pc}{r+59}))', v[c])
                 else:
-                    pc, ma = {'BV': ('BT', 'BU'), 'BZ': ('BX', 'BY')}[c]
+                    pc, ma = BIAS_C[c][2], BIAS_C[c][3]
                     new[c] = cell_formula(ref, S_PCT, f'IF({ma}{r}="","",({pc}{r}-{ma}{r})/{ma}{r})', v[c])
             if not new:
                 continue
@@ -201,7 +204,7 @@ def sync(path, fed_path=None, pce_path=None, opens=None):
         r = int(m.group(1))
         return out_rows.get(r, m.group(0))
     xml2 = re.sub(r'<row r="(\d+)"[^>]*>.*?</row>', repl, xml, flags=re.S)
-    xml2 = re.sub(r'<dimension ref="A1:[A-Z]+(\d+)"/>', lambda m: f'<dimension ref="A1:BZ{m.group(1)}"/>', xml2, count=1)
+    xml2 = re.sub(r'<dimension ref="A1:[A-Z]+(\d+)"/>', lambda m: f'<dimension ref="A1:CD{m.group(1)}"/>', xml2, count=1)
     if xml2 == xml:
         log('etf_cols: no change')
         return

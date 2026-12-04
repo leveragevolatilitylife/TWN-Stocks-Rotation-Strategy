@@ -441,9 +441,9 @@ def check_recalculated(path, expect):
 def etf_opens(today):
     """00635U / 00682U 今日開盤價（Yahoo，與 0050 開盤同一時間點取得）；取不到的略過，之後由 14:40 的 K 棒排程補上"""
     out = {'date': today.isoformat()}
-    for sym in ('00635U', '00682U'):
+    for sym in ('00635U', '00682U', '00865B'):
         try:
-            j = json.loads(http(f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}.TW?range=5d&interval=1d', tries=2))
+            j = json.loads(http(f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}.{"TWO" if sym == "00865B" else "TW"}?range=5d&interval=1d', tries=2))
             res = j['chart']['result'][0]
             q = res['indicators']['quote'][0]
             for ts, o in zip(res['timestamp'], q['open']):
