@@ -1,0 +1,15 @@
+GET VIX9D_History.csv Last-Modified: Fri, 04 Dec 2026 22:30:46 GMT Age: 794 X-Cache: Hit from cloudfront
+GET VIX_History.csv Last-Modified: Fri, 04 Dec 2026 02:11:03 GMT Age: 224 X-Cache: Miss from cloudfront
+WARN VIX quote fallback unavailable: fetch failed https://cdn.cboe.com/api/global/delayed_quotes/quotes/_VIX.json: HTTP Error 403: Forbidden
+WARN VIX: history CSV lags (latest 2026-12-03); using Yahoo close 21.67 for 2026-12-04 (not the Cboe file)
+GET VIX3M_History.csv Last-Modified: Fri, 04 Dec 2026 22:30:46 GMT Age: None X-Cache: Miss from cloudfront
+GET VIX6M_History.csv Last-Modified: Fri, 04 Dec 2026 22:30:46 GMT Age: 298 X-Cache: Hit from cloudfront
+GET VIX1Y_History.csv Last-Modified: Fri, 04 Dec 2026 22:30:46 GMT Age: None X-Cache: Miss from cloudfront
+0050 previous close 96.4 on 2026-12-04
+A=2026-12-04 az=2026-12-07 holiday=False K=11 {'B': 20.688, 'C': 21.207, 'D': 21.554, 'E': 21.715, 'F': 22.013, 'G': 22.032, 'H': 22.083, 'M': 22.55, 'N': 21.67, 'O': 22.54, 'P': 23.48, 'Q': 23.84, 'K': 11, 'BB': 96.4}
+inserted row 5: 2026-12-04 / 2026-12-07  {'B': '20.688', 'C': '21.207', 'D': '21.554', 'E': '21.715', 'F': '22.013', 'G': '22.032', 'H': '22.083', 'M': '22.55', 'N': '21.67', 'O': '22.54', 'P': '23.48', 'Q': '23.84', 'K': '11', 'BB': '96.4'}
+etf_cols: 5707 rows synced; newest row 5 az=2026-12-07 -> BQ=3.875, BR=3.84, BS=None, BT=37.55, BU=41.50183333333334, BV=-0.09522069306175245, BW=None, BX=21.71, BY=21.044500000000003, BZ=0.03162346456318743, CA=None, CB=51.05, CC=49.93266666666667, CD=0.022376800758354465
+recalc ok: 4 known bottom errors; signals AK5=00635U AM5=00635U AO5=00635U AQ5=00635U AS5=00635U
+open step skipped: Taiwan market closed today
+audit skipped: audit not due
+DONE: inserted 2026-12-04/2026-12-07
