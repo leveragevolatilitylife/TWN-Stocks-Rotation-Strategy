@@ -846,8 +846,10 @@ function renderDashboard(DATA){
   const h3chips = `<div class="g-chips"><span class="g-chip">Hybrid <b style="color:${holdColor(holdOf(1))}">${holdOf(1)||'–'}</b></span><span class="g-chip">升息週期/高通膨防禦 <b style="color:${h3&&h3.defOn?GC.usd:GC.hold}">${!h3?'資料不足':(h3.defOn?'啟動':'未啟動')}</b></span></div>`;
   const h3meta = !h3 ? '防禦資料載入失敗，暫與 Hybrid 相同' :
     `FED ${h3.hike?'升息期':'非升息期'}・PCE <b>${h3.pce===null?'–':h3.pce.toFixed(2)+'%'}</b>（門檻 3%）` + (h3.defOn && h3.g!==null ? `<br>00635U 前收 <b>${h3.g.toFixed(2)}</b> ${h3.g>h3.ma?'>':'≤'} 60MA <b>${h3.ma.toFixed(2)}</b>` : '');
-  G.push({row:0, idx:5, svg: buildGauge({aria:'MARS+VRS Hybrid III', needle:comboNeedle, center:h3Hold||'–', centerColor:holdColor(h3Hold),
-      zones:[{to:1/3,color:GC.off,label:'皆 00635U'},{to:2/3,color:GC.hold,label:'維持前日'},{to:1,color:GC.on,label:'皆 00631L'}]}),
+  // Hybrid III 溫度計：最左側多一段「升息通膨防禦」（實際持有 00682U 時指針落在此段），其餘三段與 Hybrid 相同、縮為右側 3/4
+  const h3Needle = h3Usd ? 0.125 : 0.25 + comboNeedle*0.75;
+  G.push({row:0, idx:5, svg: buildGauge({aria:'MARS+VRS Hybrid III', needle:h3Needle, center:h3Hold||'–', centerColor:holdColor(h3Hold),
+      zones:[{to:0.25,color:GC.usd,label:'升息通膨防禦'},{to:0.5,color:GC.off,label:'皆 00635U'},{to:0.75,color:GC.hold,label:'維持前日'},{to:1,color:GC.on,label:'皆 00631L'}]}),
       meta:h3meta, rule:'Hybrid 持 00635U 時，若 FED 升息期且 PCE≥3%，00635U 前日收盤跌破 60MA → 改持 00682U（美元）。<b class="upd">測試中</b>', extra:h3chips});
   G.push({row:0, idx:0, svg: buildGauge({aria:'MARS+VRS Hybrid II', needle:comboNeedle, center:holdOf(0)||'–', centerColor:holdColor(holdOf(0)),
       zones:[{to:1/3,color:GC.off,label:'皆 00635U'},{to:2/3,color:GC.on,label:'任一 00631L'},{to:1,color:GC.on,label:'皆 00631L'}]}),
