@@ -336,6 +336,10 @@ footer p{margin:4px 0;}
   <h2 class="section-title">策略邏輯說明</h2>
   <div class="logic-row logic-row-3">
     <div class="logic-card">
+      <div class="name">MARS+VRS Hybrid IV<span class="test-tag">測試中</span></div>
+      <div class="desc">把 Hybrid 改成<b>五組均線集成</b>：MA <b>40／50／60／70／80</b> 各自跑一組完整 Hybrid 訊號（含 VIX 共識 HOLD 與 BTD 抄底），<b>00631L 權重＝看多的組數比例</b>，其餘持空方標的。再加<b>偏離帶</b>：目標權重與目前持倉相差 <b>超過 30%</b> 才調整（全數一致時一律到位），降低邊界來回換倉。空方部位沿用 Hybrid III 的<b>升息通膨防禦</b>（FED 升息期、PCE≥3%、00635U 前日收盤跌破 60MA），改持 <b>00865B</b>（國泰US短期公債）。回測平台與研究文件中的歷史績效，MDD 明顯低於 Hybrid／Hybrid III；屬歷史回測，非投資建議。</div>
+    </div>
+    <div class="logic-card">
       <div class="name">MARS+VRS Hybrid III<span class="test-tag">測試中</span></div>
       <div class="desc">以「MARS+VRS Hybrid」為基礎的變體策略，加上<b>升息通膨防禦</b>：當 Hybrid 訊號為防禦段（00635U）時，若同時符合 ①<b>FED 處於升息期</b>（最近一次調整利率為升息，自 FOMC 決議日後的下一個台股交易日起生效），且 ②<b>美國 PCE 年增率</b>（已公布的最新值）<b>≥ 3%</b>，則再檢查<b>前一交易日 00635U 收盤價</b>是否高於其 <b>60 日均線</b>：高於均線續抱 00635U；<b>跌破均線則賣出 00635U、改持 00682U（期元大美元指數ETF）</b>，00635U回到均線之上或 Hybrid 轉為 00631L 時換回。不符合上述條件時與 Hybrid 完全相同。換手頻率和Hybrid基本相同。</div>
     </div>
@@ -432,7 +436,7 @@ footer p{margin:4px 0;}
         <div class="timeline-legend">
           <span><i class="dot on"></i>00631L（正向操作）</span>
           <span><i class="dot off"></i>00635U（防禦／反向）</span>
-          <span><i class="dot usd"></i>00682U（Hybrid III 美元防禦）</span>
+          <span><i class="dot usd"></i>00682U／00865B（Hybrid III／IV 美元防禦）</span>
         </div>
       </div>
       <div class="timeline-wrap" id="timeline-wrap">
@@ -605,7 +609,7 @@ function extractFromAOA(aoa){
       cash_vix_osc:num(cell(r,18)), vix_chg:num(cell(r,19)),
       vix9d_vix:num(cell(r,20)), vix_vix3m:num(cell(r,21)), vix_vix6m:num(cell(r,22)), vix_vix1y:num(cell(r,23)),
       m1m2_futures:num(cell(r,24)), m4m7_futures:num(cell(r,25)), adj_m1m2_futures:num(cell(r,26)), vx30_m1m2:num(cell(r,27)),
-      roll_yield_m1_vix:num(cell(r,28)), roll_yield_vx30_vix:num(cell(r,29)),
+      roll_yield_m1_vix:num(cell(r,28)), roll_yield_vx30_vix:num(cell(r,29)), ry_pr05:num(cell(r,34)),
       etf_open:num(cell(r,53)), etf_prev_close:num(cell(r,54)),
       etf_ma60_prevclose:num(cell(r,55)), etf_ma60_open:openOk?num(cell(r,56)):null,
       etf_bias_prevclose:num(cell(r,57)), etf_bias_open:openOk?num(cell(r,58)):null,
@@ -643,6 +647,7 @@ function newChart(canvasId, config){
 
 function renderDashboard(DATA){
   augmentHybrid3(DATA);
+  augmentHybrid4(DATA);
   destroyCharts();
   ['metric-grid','strat-grid','strat-gauges','table-head','table-body','timeline-rows'].forEach(id=>{
     const el = document.getElementById(id);
@@ -781,7 +786,7 @@ function renderDashboard(DATA){
   const gaugeBox = document.getElementById('strat-gauges');
   const GC = {on:COLORS.green, off:COLORS.amber, hold:'#6f7686', usd:'#F1A09A'};
   const SW = `<i style="background:${GC.on}"></i>`, SA = `<i style="background:${GC.off}"></i>`, SH = `<i style="background:${GC.hold}"></i>`;
-  const holdColor = h => h==='00631L' ? GC.on : h==='00682U' ? GC.usd : (h ? GC.off : GC.hold);
+  const holdColor = h => h==='00631L' ? GC.on : (h==='00682U'||h==='00865B') ? GC.usd : (h && h.startsWith('00631L ')) ? GC.hold : (h ? GC.off : GC.hold);
   const NSg = 'http://www.w3.org/2000/svg';
   function sEl(tag, attrs, text){ const e=document.createElementNS(NSg,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(text!=null) e.textContent=text; return e; }
   const gPolar = (cx,cy,r,f)=>{ const a=Math.PI*(1-f); return [cx+r*Math.cos(a), cy-r*Math.sin(a)]; };
@@ -836,7 +841,7 @@ function renderDashboard(DATA){
   const holdOf = idx => latest.strat[idx] ? latest.strat[idx][0] : null;
   const hMA2 = holdOf(4), hVIX = holdOf(2);
 
-  const STRAT_SHOW = [5,1,0,2,3,4];   // 顯示順序：Hybrid III（測試中）、Hybrid、Hybrid II…（資料欄位順序不變，5＝程式推算的 Hybrid III）
+  const STRAT_SHOW = [6,5,1,0,2,3,4];   // 顯示順序：Hybrid III（測試中）、Hybrid、Hybrid II…（資料欄位順序不變，5＝程式推算的 Hybrid III、6＝程式推算的 Hybrid IV）
   const G = [];   // 依顯示順序：[row, card]
   // MARS+VRS Hybrid II / Hybrid：兩個子訊號（MA Rotation II、VIX Rotation+BTD）中，幾個是 00631L
   const nOn = (hMA2==='00631L'?1:0) + (hVIX==='00631L'?1:0);
@@ -848,6 +853,13 @@ function renderDashboard(DATA){
     `FED ${h3.hike?'升息期':'非升息期'}・PCE <b>${h3.pce===null?'–':h3.pce.toFixed(2)+'%'}</b>（門檻 3%）` + (h3.defOn && h3.g!==null ? `<br>00635U 前收 <b>${h3.g.toFixed(2)}</b> ${h3.g>h3.ma?'>':'≤'} 60MA <b>${h3.ma.toFixed(2)}</b>` : '');
   // Hybrid III 溫度計：最左側多一段「升息通膨防禦」（實際持有 00682U 時指針落在此段），其餘三段與 Hybrid 相同、縮為右側 3/4
   const h3Needle = h3Usd ? 0.125 : 0.25 + comboNeedle*0.75;
+  const h4 = latest.h4, h4Hold = holdOf(6), h4Usd = !!(h4 && h4.usd);
+  const h4chips = `<div class="g-chips"><span class="g-chip">MA40–80 看多 <b style="color:${holdColor(h4&&h4.nBull>=3?'00631L':'00635U')}">${h4?h4.nBull+'/5':'–'}</b></span><span class="g-chip">00631L 權重 <b style="color:${holdColor(h4Hold)}">${h4?Math.round(h4.w*100)+'%':'–'}</b></span><span class="g-chip">空方部位 <b style="color:${h4Usd?GC.usd:GC.off}">${h4?h4.sleeve:'–'}</b></span></div>`;
+  const h4meta = !h4 ? '資料不足，暫無 Hybrid IV 持倉' :
+    `五組 Hybrid（MA40/50/60/70/80）中 <b>${h4.nBull}</b> 組為 00631L → 目標權重 <b>${Math.round(h4.target*100)}%</b>・實際持有 <b>${Math.round(h4.w*100)}%</b>` + (h4.usd ? '<br>升息通膨防禦啟動：空方部位持 <b>00865B</b>' : '');
+  G.push({row:0, idx:6, svg: buildGauge({aria:'MARS+VRS Hybrid IV', needle:h4?(h4.nBull+0.5)/6:null, center:h4Hold||'–', centerColor:holdColor(h4Hold),
+      zones:[{to:1/6,color:GC.off,label:'皆空方'},{to:5/6,color:GC.hold,label:'偏離帶內維持'},{to:1,color:GC.on,label:'皆多方'}]}),
+      meta:h4meta, rule:'MA40/50/60/70/80 各跑一組完整 Hybrid，00631L 權重＝看多比例；目標與持倉差 >30% 才調整（全數一致一律到位）。空方部位套用 Hybrid III 美元防禦，改持 00865B。<b class="upd">測試中</b>', extra:h4chips});
   G.push({row:0, idx:5, svg: buildGauge({aria:'MARS+VRS Hybrid III', needle:h3Needle, center:h3Hold||'–', centerColor:holdColor(h3Hold),
       zones:[{to:0.25,color:GC.usd,label:'升息通膨防禦'},{to:0.5,color:GC.off,label:'皆 00635U'},{to:0.75,color:GC.hold,label:'維持前日'},{to:1,color:GC.on,label:'皆 00631L'}]}),
       meta:h3meta, rule:'Hybrid 持 00635U 時，若 FED 升息期且 PCE≥3%，00635U 前日收盤跌破 60MA → 改持 00682U（美元）。<b class="upd">測試中</b>', extra:h3chips});
@@ -873,7 +885,7 @@ function renderDashboard(DATA){
   G.push({row:1, idx:4, svg: buildGauge({aria:'MA Rotation II', needle:openReady?biasF(latest.etf_bias_open):null, center:holdOf(4)||'–', centerColor:holdColor(holdOf(4)), zones:maZones, ticks:maTicks}),
       meta: openReady ? `0050 季線乖離（當日開盤）<b>${pctStr(latest.etf_bias_open)}</b>` : `0050 當日開盤價<b>尚未公布</b>（開盤後更新）`, rule:'乖離率介於 0%～20%（開盤價 > 60MA 且乖離 < 20%）→ 當日 00631L'});
 
-  [[0,'g3'],[1,'g3']].forEach(([rowNo,cls])=>{
+  [[0,'g2'],[1,'g3']].forEach(([rowNo,cls])=>{
     const rowEl = document.createElement('div'); rowEl.className = 'gauge-row '+cls;
     G.filter(g=>g.row===rowNo).sort((x,y)=>STRAT_SHOW.indexOf(x.idx)-STRAT_SHOW.indexOf(y.idx)).forEach(g=>{
       const card = document.createElement('div'); card.className='gauge-card';
@@ -894,7 +906,7 @@ function renderDashboard(DATA){
 
   // 經典卡片檢視
   STRAT_SHOW.forEach(idx=>{ const name=stratNames[idx];
-    const hold = latest.strat[idx] ? latest.strat[idx][0] : null, isOn = hold === '00631L', isUsd = hold === '00682U';
+    const hold = latest.strat[idx] ? latest.strat[idx][0] : null, isOn = hold === '00631L', isUsd = hold === '00682U' || hold === '00865B';
     const card = document.createElement('div');
     card.className = 'strat-card ' + (hold ? (isOn?'on':(isUsd?'usd':'off')) : '');
     card.innerHTML = `<div class="name">${name}</div><div class="ticker ${isOn?'on':(isUsd?'usd':'off')}">${hold||'–'}</div><div class="streak">已連續 ${streakOf(idx)} 個交易日</div>`;
@@ -1282,7 +1294,7 @@ function renderDashboard(DATA){
         rect.setAttribute('height', 26);
         rect.setAttribute('class','seg');
         rect.setAttribute('shape-rendering','crispEdges');
-        rect.setAttribute('fill', seg.hold==='00631L' ? COLORS.green : seg.hold==='00682U' ? '#F1A09A' : COLORS.amber);
+        rect.setAttribute('fill', seg.hold==='00631L' ? COLORS.green : (seg.hold==='00682U'||seg.hold==='00865B') ? '#F1A09A' : (seg.hold && seg.hold.startsWith('00631L ')) ? '#6f7686' : COLORS.amber);
         rect.setAttribute('fill-opacity', seg.hold==='00631L' ? '0.85' : '0.8');
         svg.appendChild(rect);
       });
@@ -1443,7 +1455,7 @@ function renderDashboard(DATA){
         if(c.key==='date'){ html += `<td>${r.date}</td>`; return; }
         if(c.strat!==undefined){
           const h = r.strat && r.strat[c.strat] ? r.strat[c.strat][0] : null;
-          html += `<td class="${h ? (h==='00631L'?'hold-on':(h==='00682U'?'hold-usd':'hold-off')) : ''}">${h || '–'}</td>`;
+          html += `<td class="${h ? (h==='00631L'?'hold-on':((h==='00682U'||h==='00865B')?'hold-usd':'hold-off')) : ''}">${h || '–'}</td>`;
           return;
         }
         const v = r[c.key];
@@ -1741,6 +1753,49 @@ function augmentHybrid3(D){
     r.h3 = info;
     r.strat.push([hold, base[1]]);
   });
+}
+
+/* ---- Hybrid IV（測試中）：MA40–80 五組完整 Hybrid 集成 ＋ 0.3 偏離帶 ＋ Hybrid III 美元防禦（空方改持 00865B）----
+   各組 Hybrid 與工作表「MARS+VRS Hybrid」同一規則（0050 前日收盤 vs N 日均線＋乖離<20%，與 VIX Rotation+BTD 共識 HOLD、BTD 抄底），僅均線期數不同 */
+function augmentHybrid4(D){
+  if(D.strategy_names.length > 6) return;
+  D.strategy_names.push('MARS+VRS Hybrid IV [測試中]');
+  const NS = [40,50,60,70,80], BAND = 0.3;
+  const asc = D.rows.slice().reverse();
+  const k = asc.length;
+  const pcs = asc.map(r=> (typeof r.etf_prev_close==='number' && r.etf_prev_close>0) ? r.etf_prev_close : null);
+  const cum = [0], bad = [0];   // 前綴和與缺值數
+  for(let i=0;i<k;i++){ cum.push(cum[i] + (pcs[i]||0)); bad.push(bad[i] + (pcs[i]===null?1:0)); }
+  const hy = NS.map(()=>new Array(k).fill(null));
+  NS.forEach((N,j)=>{
+    let prev = null;
+    for(let t=0;t<k;t++){
+      const r = asc[t], vix = r.strat[2] ? r.strat[2][0] : null;
+      if(t<N-1 || pcs[t]===null || bad[t+1]-bad[t+1-N]>0 || !vix) continue;
+      const ma = (cum[t+1]-cum[t+1-N])/N, bias = (pcs[t]-ma)/ma;
+      const maHold = (pcs[t]>ma && bias<0.2) ? '00631L' : '00635U';
+      const btd = typeof r.roll_yield_vx30_vix==='number' && typeof r.ry_pr05==='number' && r.roll_yield_vx30_vix < r.ry_pr05;
+      const cur = btd ? '00631L' : (maHold===vix ? vix : (prev || vix));
+      hy[j][t] = cur; prev = cur;
+    }
+  });
+  let held = null;
+  for(let t=0;t<k;t++){
+    const r = asc[t];
+    if(hy.some(a=>a[t]===null)){ r.h4 = null; r.strat.push([null,null]); continue; }
+    const nBull = hy.reduce((a,x)=>a + (x[t]==='00631L'?1:0), 0);
+    const target = Math.round(nBull/NS.length*10)/10;
+    let w;
+    if(held===null || target===0 || target===1) w = target;
+    else w = Math.abs(target-held) > BAND+1e-9 ? target : held;
+    held = w;
+    const usd = !!(r.h3 && r.h3.defOn && r.h3.g!==null && !(r.h3.g>r.h3.ma));
+    const sleeve = usd ? '00865B' : '00635U';
+    const p = Math.round(w*100);
+    const label = w>=1 ? '00631L' : (w<=0 ? sleeve : `00631L ${p}%／${sleeve}`);
+    r.h4 = {nBull, target, w, usd, sleeve};
+    r.strat.push([label, w]);
+  }
 }
 (async function init(){
   try{

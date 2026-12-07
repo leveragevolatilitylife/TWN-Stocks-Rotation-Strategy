@@ -19,6 +19,9 @@ STRATS = [('MARS+VRS Hybrid', 38), ('MARS+VRS Hybrid II', 36), ('VIX Rotation+BT
 COL_DATE, COL_OPEN = 51, 52
 H3_BASE = 'https://raw.githubusercontent.com/leveragevolatilitylife/TWN-rotation-strategy-backtester/main/src/data/'
 H3_NAME = 'MARS+VRS Hybrid III [測試中]'
+H4_NAME = 'MARS+VRS Hybrid IV [測試中]'
+H4_MAS = (40, 50, 60, 70, 80)
+H4_BAND = 0.3
 WEEK = '一二三四五六日'
 
 
@@ -31,6 +34,57 @@ def read_rows():
     ws = openpyxl.load_workbook(XLSX, data_only=True, read_only=True).active
     rows = [r for r in ws.iter_rows(min_row=5, max_row=6, values_only=True)]
     return rows[0], rows[1]
+
+
+def read_all_rows():
+    """全部歷史列（新→舊），Hybrid IV 的集成／偏離帶需要整段歷史才能與網頁一致"""
+    import openpyxl
+    ws = openpyxl.load_workbook(XLSX, data_only=True, read_only=True).active
+    return [r for r in ws.iter_rows(min_row=5, max_row=7000, max_col=82, values_only=True) if r[0]]
+
+
+def hybrid4_weights(rows_desc):
+    """同網頁 augmentHybrid4：回傳每列（新→舊）的 (看多組數, 00631L 權重)；資料不足為 None。
+    各組 Hybrid＝0050 前日收盤 vs N 日均線＋乖離<20%（欄 54 = 前日收盤），與 VIX Rotation+BTD（欄 41）共識 HOLD，BTD（欄29 < 欄34）一律 00631L。"""
+    asc = rows_desc[::-1]
+    k = len(asc)
+    pcs = [r[53] if isinstance(r[53], (int, float)) and r[53] > 0 else None for r in asc]
+    cum, bad = [0.0], [0]
+    for v in pcs:
+        cum.append(cum[-1] + (v or 0)); bad.append(bad[-1] + (v is None))
+    hy = []
+    for N in H4_MAS:
+        col, prev = [None] * k, None
+        for t in range(k):
+            r = asc[t]
+            vix = r[40]
+            if t < N - 1 or pcs[t] is None or bad[t + 1] - bad[t + 1 - N] > 0 or vix not in ('00631L', '00635U'):
+                continue
+            ma = (cum[t + 1] - cum[t + 1 - N]) / N
+            ma_hold = '00631L' if (pcs[t] > ma and (pcs[t] - ma) / ma < 0.2) else '00635U'
+            btd = isinstance(r[28], (int, float)) and isinstance(r[33], (int, float)) and r[28] < r[33]
+            cur = '00631L' if btd else (vix if ma_hold == vix else (prev or vix))
+            col[t] = prev = cur
+        hy.append(col)
+    out, held = [None] * k, None
+    for t in range(k):
+        if any(c[t] is None for c in hy):
+            continue
+        nb = sum(1 for c in hy if c[t] == '00631L')
+        tg = round(nb / len(H4_MAS) * 10) / 10
+        w = tg if (held is None or tg in (0, 1) or abs(tg - held) > H4_BAND + 1e-9) else held
+        held = w
+        out[t] = (nb, w)
+    return out[::-1]
+
+
+def h4_label(H, row, wt):
+    """Hybrid IV 持倉文字：w=1 → 00631L；w=0 → 空方（升息通膨防禦啟動時為 00865B，否則 00635U）；其餘顯示比例"""
+    if wt is None:
+        return None
+    sleeve = '00865B' if h3_hold(H, row, '00635U') == '00682U' else '00635U'
+    w = wt[1]
+    return '00631L' if w >= 1 else (sleeve if w <= 0 else f'00631L {round(w * 100)}%／{sleeve}')
 
 
 def load_h3():
@@ -74,7 +128,7 @@ def hold(r, idx):
     return v if v in ('00631L', '00635U', '00682U') else None
 
 
-def build_message(today, cur, prev, H=None):
+def build_message(today, cur, prev, H=None, W=None):
     d = cur[COL_DATE].date() if isinstance(cur[COL_DATE], dt.datetime) else None
     op = cur[COL_OPEN]
     has_open = isinstance(op, (int, float)) and op > 0
@@ -86,8 +140,13 @@ def build_message(today, cur, prev, H=None):
     lines = []
     if H is None:
         notes.append('⚠ Hybrid III 防禦資料讀取失敗，暫與 Hybrid 相同')
-    for name, idx in [(H3_NAME, 38)] + STRATS:
-        h, p = hold(cur, idx), hold(prev, idx)
+    if W is None:
+        notes.append('⚠ Hybrid IV 資料不足，略過')
+    for name, idx in ([(H4_NAME, None)] if W else []) + [(H3_NAME, 38)] + STRATS:
+        if name == H4_NAME:
+            h, p = h4_label(H, cur, W[0]), h4_label(H, prev, W[1])
+        else:
+            h, p = hold(cur, idx), hold(prev, idx)
         if name == H3_NAME:
             h, p = h3_hold(H, cur, h), h3_hold(H, prev, p)
         mark = ''
@@ -139,7 +198,13 @@ def main():
         log(f'waiting for today\'s data (row5 date={d}, open={op})')
         time.sleep(60)
         subprocess.run(['git', 'pull', '-q', '--ff-only', 'origin', 'main'], cwd=ROOT, check=False)
-    title, body, pr = build_message(today, cur, prev, load_h3())
+    try:
+        W = hybrid4_weights(read_all_rows())[:2]
+        if len(W) < 2:
+            W = None
+    except Exception as e:  # noqa: BLE001
+        log('Hybrid IV unavailable:', e); W = None
+    title, body, pr = build_message(today, cur, prev, load_h3(), W)
     log(title); log(body)
     send(title, body, pr)
 
