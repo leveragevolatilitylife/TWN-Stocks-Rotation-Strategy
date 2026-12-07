@@ -156,6 +156,7 @@ h2.section-title span.hint{font-weight:400;font-size:12px;color:var(--muted-2);}
 .gauge-card svg{overflow:visible;width:100%;max-width:340px;display:block;margin:0 auto;}
 .gauge-card .g-pos{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:2px;}
 .gauge-card .g-pos .g-tk{font-family:ui-monospace,'SF Mono','Cascadia Mono','Consolas','Menlo',monospace;font-size:26px;font-weight:700;letter-spacing:.02em;line-height:1;}
+.gauge-card .g-pos .g-tk.g-mix{display:flex;flex-direction:column;align-items:flex-start;gap:3px;}
 .gauge-card .g-pos .g-lbl{font-size:10.5px;letter-spacing:.12em;color:var(--muted-2);border:1px solid var(--line);border-radius:3px;padding:2px 6px;}
 .gauge-card .g-pos .g-sk{font-family:ui-monospace,'SF Mono','Cascadia Mono','Consolas','Menlo',monospace;font-size:11px;color:var(--muted);}
 .gauge-card .g-meta{font-family:ui-monospace,'SF Mono','Cascadia Mono','Consolas','Menlo',monospace;font-size:12px;color:var(--muted);text-align:center;line-height:1.7;margin-top:8px;}
@@ -786,7 +787,11 @@ function renderDashboard(DATA){
   const gaugeBox = document.getElementById('strat-gauges');
   const GC = {on:COLORS.green, off:COLORS.amber, hold:'#6f7686', usd:'#F1A09A'};
   const SW = `<i style="background:${GC.on}"></i>`, SA = `<i style="background:${GC.off}"></i>`, SH = `<i style="background:${GC.hold}"></i>`;
-  const holdColor = h => h==='00631L' ? GC.on : (h==='00682U'||h==='00865B') ? GC.usd : (h && h.startsWith('00631L ')) ? GC.hold : (h ? GC.off : GC.hold);
+  // Hybrid IV 部分持倉標籤「00631L 60%／00635U」：解析權重與空方部位，顏色依 00631L 權重在空方色（00635U 黃／美元 ETF 朱紅）與多方綠之間漸層
+  const mixHex = (a,b,t)=>{ const f=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)); const x=f(a), y=f(b); return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join(''); };
+  const parseMix = h => { const m = typeof h==='string' && h.match(/^00631L (\d+)%／(\w+)$/); return m ? {w:+m[1], sleeve:m[2]} : null; };
+  const mixColor = h => { const m=parseMix(h); if(!m) return null; const base=(m.sleeve==='00865B'||m.sleeve==='00682U')?GC.usd:GC.off; return mixHex(base, GC.on, m.w/100); };
+  const holdColor = h => h==='00631L' ? GC.on : (h==='00682U'||h==='00865B') ? GC.usd : (parseMix(h) ? mixColor(h) : (h ? GC.off : GC.hold));
   const NSg = 'http://www.w3.org/2000/svg';
   function sEl(tag, attrs, text){ const e=document.createElementNS(NSg,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(text!=null) e.textContent=text; return e; }
   const gPolar = (cx,cy,r,f)=>{ const a=Math.PI*(1-f); return [cx+r*Math.cos(a), cy-r*Math.sin(a)]; };
@@ -795,7 +800,7 @@ function renderDashboard(DATA){
   let gaugeSeq=0;
   function buildGauge(o){
     const hasZL = (o.zones||[]).some(z=>z.label);   // 兩側有區段文字（Hybrid 系列）時左右各留邊，三欄排版也不被裁切
-    const svg = sEl('svg',{viewBox:hasZL?'-28 0 316 146':'0 0 260 146','role':'img','aria-label':o.aria||''});
+    const svg = sEl('svg',{viewBox:o.tickIn?'-16 0 292 164':(hasZL?'-28 0 316 146':'0 0 260 146'),'role':'img','aria-label':o.aria||''});
     const cx=130, cy=124, R=92, W=17;
     svg.appendChild(sEl('path',{d:gArc(cx,cy,R+W/2+4,0,1),fill:'none',stroke:'#202532','stroke-width':1}));
     let prev=0;
@@ -810,9 +815,18 @@ function renderDashboard(DATA){
       svg.appendChild(sEl('line',{x1:p0[0],y1:p0[1],x2:p1[0],y2:p1[1],stroke:'#ffffff','stroke-width':2.6}));
       svg.appendChild(sEl('text',{x:tp[0],y:tp[1]+3.5,'text-anchor':'middle','font-size':10.5,'font-weight':700,fill:'#ffffff','font-family':'ui-monospace,monospace'},t.label));
     });
+    (o.tickIn||[]).forEach(t=>{
+      const tp=gPolar(cx,cy,R-W/2-11,t.f);
+      svg.appendChild(sEl('text',{x:tp[0],y:tp[1]+3,'text-anchor':'middle','font-size':9.5,'font-weight':700,fill:'#ffffff','font-family':'ui-monospace,monospace'},t.label));
+    });
+    (o.legend||[]).forEach((lg,i)=>{
+      const x = i===0 ? 8 : 150;
+      svg.appendChild(sEl('rect',{x:x,y:146,width:9,height:9,rx:2,fill:lg.color}));
+      svg.appendChild(sEl('text',{x:x+14,y:154.5,'font-size':10.5,'font-weight':700,fill:'#ffffff','font-family':'ui-monospace,monospace'},lg.text));
+    });
     if(o.needle!==null && o.needle!==undefined){
       const f=Math.max(0,Math.min(1,o.needle)), ang=Math.PI*(1-f);
-      const L=R-W/2-2, bw=5, ux=Math.cos(ang), uy=-Math.sin(ang), px=-uy, py=ux;
+      const L=o.needleLen||(R-W/2-2), bw=5, ux=Math.cos(ang), uy=-Math.sin(ang), px=-uy, py=ux;
       const tip=[cx+L*ux, cy+L*uy], b1=[cx+bw*px, cy+bw*py], b2=[cx-bw*px, cy-bw*py];
       const defs=sEl('defs',{}); const flt=sEl('filter',{id:'ng'+(gaugeSeq),x:'-50%',y:'-50%',width:'200%',height:'200%'});
       flt.appendChild(sEl('feDropShadow',{dx:0,dy:0,stdDeviation:2.2,'flood-color':'#ffffff','flood-opacity':0.55})); defs.appendChild(flt); svg.appendChild(defs);
@@ -856,10 +870,15 @@ function renderDashboard(DATA){
   const h4 = latest.h4, h4Hold = holdOf(6), h4Usd = !!(h4 && h4.usd);
   const h4chips = `<div class="g-chips"><span class="g-chip">MA40–80 看多 <b style="color:${holdColor(h4&&h4.nBull>=3?'00631L':'00635U')}">${h4?h4.nBull+'/5':'–'}</b></span><span class="g-chip">00631L 權重 <b style="color:${holdColor(h4Hold)}">${h4?Math.round(h4.w*100)+'%':'–'}</b></span><span class="g-chip">空方部位 <b style="color:${h4Usd?GC.usd:GC.off}">${h4?h4.sleeve:'–'}</b></span></div>`;
   const h4meta = !h4 ? '資料不足，暫無 Hybrid IV 持倉' :
-    `五組 Hybrid（MA40/50/60/70/80）中 <b>${h4.nBull}</b> 組為 00631L → 目標權重 <b>${Math.round(h4.target*100)}%</b>・實際持有 <b>${Math.round(h4.w*100)}%</b>` + (h4.usd ? '<br>升息通膨防禦啟動：空方部位持 <b>00865B</b>' : '');
-  G.push({row:0, idx:6, svg: buildGauge({aria:'MARS+VRS Hybrid IV', needle:h4?(h4.nBull+0.5)/6:null, center:h4Hold||'–', centerColor:holdColor(h4Hold),
-      zones:[{to:1/6,color:GC.off,label:'皆空方'},{to:5/6,color:GC.hold,label:'偏離帶內維持'},{to:1,color:GC.on,label:'皆多方'}]}),
-      meta:h4meta, rule:'MA40/50/60/70/80 各跑一組完整 Hybrid，00631L 權重＝看多比例；目標與持倉差 >30% 才調整（全數一致一律到位）。空方部位套用 Hybrid III 美元防禦，改持 00865B。<b class="upd">測試中</b>', extra:h4chips});
+    `五組 Hybrid（MA40/50/60/70/80）中 <b>${h4.nBull}</b> 組為 00631L<br>目標權重 <b>${Math.round(h4.target*100)}%</b>・實際持有 <b>${Math.round(h4.w*100)}%</b>` + (h4.usd ? '<br>升息通膨防禦啟動：空方部位持 <b>00865B</b>' : '');
+  // Hybrid IV 溫度計：整個半圓以指針切成兩色——指針右側＝00631L（綠）、左側＝空方部位（00635U 黃／00865B 朱紅），色塊寬度即持倉比例。
+  // 外圈刻度＝00631L 持倉比例（左 100%→右 0%），內圈刻度＝空方部位比例（左 0%→右 100%）
+  const h4Def = h4Usd ? GC.usd : GC.off, h4F = h4 ? 1 - h4.w : null;
+  const h4Zones = h4F===null ? [{to:1,color:GC.hold}] : [h4F>0.005?{to:h4F,color:h4Def}:null, h4F<0.995?{to:1,color:GC.on}:null].filter(Boolean);
+  const h4Ticks = [0,1,2,3,4,5].map(i=>({f:i/5, label:(100-i*20)+'%'})), h4TicksIn = [0,1,2,3,4,5].map(i=>({f:i/5, label:(i*20)+'%'}));
+  G.push({row:0, idx:6, svg: buildGauge({aria:'MARS+VRS Hybrid IV', needle:h4F, needleLen:60, center:h4Hold||'–', centerColor:holdColor(h4Hold),
+      zones:h4Zones, ticks:h4Ticks, tickIn:h4TicksIn, legend:[{color:GC.on,text:'外圈：00631L 部位'},{color:h4Def,text:'內圈：'+(h4 ? h4.sleeve : '00635U')+' 部位'}]}),
+      meta:h4meta, rule:'MA40/50/60/70/80 各跑一組完整 Hybrid，00631L 權重＝看多比例；目標與持倉差 >30% 才調整（全數一致一律到位）。空方部位套用 Hybrid III 美元防禦，改持 00865B。半圓以指針分色：右側綠色＝00631L（外圈刻度），左側＝空方部位（內圈刻度）。<b class="upd">測試中</b>', extra:h4chips});
   G.push({row:0, idx:5, svg: buildGauge({aria:'MARS+VRS Hybrid III', needle:h3Needle, center:h3Hold||'–', centerColor:holdColor(h3Hold),
       zones:[{to:0.25,color:GC.usd,label:'升息通膨防禦'},{to:0.5,color:GC.off,label:'皆 00635U'},{to:0.75,color:GC.hold,label:'維持前日'},{to:1,color:GC.on,label:'皆 00631L'}]}),
       meta:h3meta, rule:'Hybrid 持 00635U 時，若 FED 升息期且 PCE≥3%，00635U 前日收盤跌破 60MA → 改持 00682U（美元）。<b class="upd">測試中</b>', extra:h3chips});
@@ -893,7 +912,9 @@ function renderDashboard(DATA){
       card.appendChild(g.svg);
       const hd = holdOf(g.idx);
       const pos = document.createElement('div'); pos.className='g-pos';
-      pos.innerHTML = `<span class="g-lbl">持倉</span><span class="g-tk" style="color:${holdColor(hd)}">${hd||'–'}</span><span class="g-sk">連續 ${streakOf(g.idx)} 日</span>`; card.appendChild(pos);
+      const mx = parseMix(hd);
+      const tkHtml = mx ? `<span class="g-tk g-mix"><span style="color:${GC.on}">00631L ${mx.w}%</span><span style="color:${(mx.sleeve==='00865B'||mx.sleeve==='00682U')?GC.usd:GC.off}">${mx.sleeve} ${100-mx.w}%</span></span>` : `<span class="g-tk" style="color:${holdColor(hd)}">${hd||'–'}</span>`;
+      pos.innerHTML = `<span class="g-lbl">持倉</span>${tkHtml}<span class="g-sk">連續 ${streakOf(g.idx)} 日</span>`; card.appendChild(pos);
       const meta = document.createElement('div'); meta.className='g-meta'; meta.innerHTML = g.meta; card.appendChild(meta);
       if(g.extra){ const w=document.createElement('div'); w.innerHTML=g.extra; card.appendChild(w.firstChild); }
       const rule = document.createElement('div'); rule.className='g-rule'; rule.innerHTML='<b>規則</b>'+g.rule; card.appendChild(rule);
@@ -909,7 +930,9 @@ function renderDashboard(DATA){
     const hold = latest.strat[idx] ? latest.strat[idx][0] : null, isOn = hold === '00631L', isUsd = hold === '00682U' || hold === '00865B';
     const card = document.createElement('div');
     card.className = 'strat-card ' + (hold ? (isOn?'on':(isUsd?'usd':'off')) : '');
-    card.innerHTML = `<div class="name">${name}</div><div class="ticker ${isOn?'on':(isUsd?'usd':'off')}">${hold||'–'}</div><div class="streak">已連續 ${streakOf(idx)} 個交易日</div>`;
+    const mx = parseMix(hold);
+    const tk = mx ? `<div class="ticker"><div style="color:${GC.on}">00631L ${mx.w}%</div><div style="color:${(mx.sleeve==='00865B'||mx.sleeve==='00682U')?GC.usd:GC.off}">${mx.sleeve} ${100-mx.w}%</div></div>` : `<div class="ticker ${isOn?'on':(isUsd?'usd':'off')}">${hold||'–'}</div>`;
+    card.innerHTML = `<div class="name">${name}</div>${tk}<div class="streak">已連續 ${streakOf(idx)} 個交易日</div>`;
     stratGrid.appendChild(card);
   });
   // 儀表 / 卡片 切換（記住偏好；storage 不可用時回到預設）
@@ -1294,7 +1317,7 @@ function renderDashboard(DATA){
         rect.setAttribute('height', 26);
         rect.setAttribute('class','seg');
         rect.setAttribute('shape-rendering','crispEdges');
-        rect.setAttribute('fill', seg.hold==='00631L' ? COLORS.green : (seg.hold==='00682U'||seg.hold==='00865B') ? '#F1A09A' : (seg.hold && seg.hold.startsWith('00631L ')) ? '#6f7686' : COLORS.amber);
+        rect.setAttribute('fill', seg.hold==='00631L' ? COLORS.green : (seg.hold==='00682U'||seg.hold==='00865B') ? '#F1A09A' : (seg.hold && seg.hold.startsWith('00631L ')) ? (mixColor(seg.hold)||'#6f7686') : COLORS.amber);
         rect.setAttribute('fill-opacity', seg.hold==='00631L' ? '0.85' : '0.8');
         svg.appendChild(rect);
       });
@@ -1455,7 +1478,8 @@ function renderDashboard(DATA){
         if(c.key==='date'){ html += `<td>${r.date}</td>`; return; }
         if(c.strat!==undefined){
           const h = r.strat && r.strat[c.strat] ? r.strat[c.strat][0] : null;
-          html += `<td class="${h ? (h==='00631L'?'hold-on':((h==='00682U'||h==='00865B')?'hold-usd':'hold-off')) : ''}">${h || '–'}</td>`;
+          const mc = mixColor(h);
+          html += mc ? `<td class="hold-on" style="background:${mc}8c;color:#fff">${h}</td>` : `<td class="${h ? (h==='00631L'?'hold-on':((h==='00682U'||h==='00865B')?'hold-usd':'hold-off')) : ''}">${h || '–'}</td>`;
           return;
         }
         const v = r[c.key];
