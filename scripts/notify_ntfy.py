@@ -82,7 +82,7 @@ def h4_label(H, row, wt):
     """Hybrid IV 持倉文字：w=1 → 00631L；w=0 → 空方（升息通膨防禦啟動時為 00865B，否則 00635U）；其餘顯示比例"""
     if wt is None:
         return None
-    sleeve = '00865B' if h3_hold(H, row, '00635U') == '00682U' else '00635U'
+    sleeve = '00865B' if h3_hold(H, row, '00635U') == '00865B' else '00635U'
     w = wt[1]
     return '00631L' if w >= 1 else (sleeve if w <= 0 else f'00631L {round(w * 100)}%／{sleeve}')
 
@@ -106,7 +106,7 @@ def load_h3():
 
 
 def h3_hold(H, row, hybrid):
-    """同網頁：Hybrid 持 00635U ＋ FED 升息期 ＋ PCE≥3% ＋ 00635U 前收 ≤ 60MA → 00682U"""
+    """同網頁：Hybrid 持 00635U ＋ FED 升息期 ＋ PCE≥3% ＋ 00635U 前收 ≤ 60MA → 00865B"""
     if not H or hybrid != '00635U' or not isinstance(row[COL_DATE], dt.datetime):
         return hybrid
     hd = row[COL_DATE].date().isoformat()
@@ -120,12 +120,12 @@ def h3_hold(H, row, hybrid):
     if k < 59 or (dt.date.fromisoformat(hd) - dt.date.fromisoformat(H['px'][k][0])).days > 7:
         return hybrid
     ma = sum(c for _, c in H['px'][k - 59:k + 1]) / 60
-    return hybrid if H['px'][k][1] > ma else '00682U'
+    return hybrid if H['px'][k][1] > ma else '00865B'
 
 
 def hold(r, idx):
     v = r[idx]
-    return v if v in ('00631L', '00635U', '00682U') else None
+    return v if v in ('00631L', '00635U', '00682U', '00865B') else None
 
 
 def build_message(today, cur, prev, H=None, W=None):
