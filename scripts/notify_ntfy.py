@@ -15,7 +15,7 @@ XLSX = ROOT / 'data' / 'latest.xlsx'
 SITE = 'https://leveragevolatilitylife.github.io/TWN-Stocks-Rotation-Strategy/'
 TPE = dt.timezone(dt.timedelta(hours=8))
 # 顯示順序（Hybrid III 最前、Hybrid 在 Hybrid II 前面；Hybrid III 另由 h3_hold 推算）；欄位為 0 起算：持倉欄 37/39/41/43/45（1 起算）
-STRATS = [('MARS+VRS Hybrid', 38), ('MARS+VRS Hybrid II', 36), ('VIX Rotation+BTD', 40), ('MA Rotation', 42), ('MA Rotation II', 44)]
+STRATS = [('MARS+VRS Hybrid', 38), ('VIX Rotation+BTD', 40), ('MA Rotation', 42), ('MA Rotation II', 44)]
 COL_DATE, COL_OPEN = 51, 52
 H3_BASE = 'https://raw.githubusercontent.com/leveragevolatilitylife/TWN-rotation-strategy-backtester/main/src/data/'
 H3_NAME = 'MARS+VRS Hybrid III [測試中]'
@@ -136,7 +136,7 @@ def build_message(today, cur, prev, H=None, W=None):
     if d != today:
         notes.append(f'⚠ 資料尚未更新到今天（目前最新是 {d}），以下持倉可能是舊的')
     elif not has_open:
-        notes.append('⚠ 今天 0050 開盤價尚未填入，MA Rotation II / Hybrid II 的持倉可能還會變')
+        notes.append('⚠ 今天 0050 開盤價尚未填入，MA Rotation II / Hybrid 的持倉可能還會變')
     lines = []
     if H is None:
         notes.append('⚠ Hybrid III 防禦資料讀取失敗，暫與 Hybrid 相同')
