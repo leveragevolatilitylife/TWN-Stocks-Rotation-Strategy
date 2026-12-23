@@ -7,7 +7,7 @@
 
 環境變數：NTFY_TOPIC（必填，GitHub secret）、NTFY_SERVER（預設 https://ntfy.sh）、NTFY_TOKEN（選填，受保護主題用）。
 """
-import argparse, bisect, csv, datetime as dt, json, os, subprocess, sys, time, urllib.request
+import argparse, bisect, csv, datetime as dt, json, os, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -169,9 +169,22 @@ def send(title, body, priority):
     hdr = {'Content-Type': 'application/json'}
     if os.environ.get('NTFY_TOKEN'):
         hdr['Authorization'] = 'Bearer ' + os.environ['NTFY_TOKEN']
-    req = urllib.request.Request(server, data=json.dumps(payload).encode('utf-8'), headers=hdr)
-    with urllib.request.urlopen(req, timeout=30) as r:
-        log('ntfy:', r.status, r.read().decode()[:120])
+    data = json.dumps(payload).encode('utf-8')
+    for i in range(5):   # ntfy.sh 偶爾回 429（共用 IP 被限流）或 5xx：退避重試，約 10 分鐘內送出
+        try:
+            with urllib.request.urlopen(urllib.request.Request(server, data=data, headers=hdr), timeout=30) as r:
+                log('ntfy:', r.status, r.read().decode()[:120])
+            return
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or i == 4:
+                raise
+            wait = int(e.headers.get('Retry-After') or 0) or 30 * (2 ** i)
+            log(f'ntfy HTTP {e.code}, retry in {wait}s ({i + 1}/4)')
+            time.sleep(min(wait, 300))
+        except urllib.error.URLError as e:
+            if i == 4:
+                raise
+            log(f'ntfy network error {e}, retry in 30s'); time.sleep(30)
 
 
 def main():
