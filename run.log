@@ -1,0 +1,14 @@
+A=2026-12-25 has no settlement file -> US holiday; using settlement of 2026-12-24
+GET VIX9D_History.csv Last-Modified: Thu, 24 Dec 2026 22:31:07 GMT Age: 519 X-Cache: Hit from cloudfront
+GET VIX_History.csv Last-Modified: Fri, 25 Dec 2026 02:21:03 GMT Age: 781 X-Cache: Miss from cloudfront
+GET VIX3M_History.csv Last-Modified: Thu, 24 Dec 2026 22:31:07 GMT Age: 621 X-Cache: Hit from cloudfront
+GET VIX6M_History.csv Last-Modified: Thu, 24 Dec 2026 22:31:07 GMT Age: 413 X-Cache: Miss from cloudfront
+GET VIX1Y_History.csv Last-Modified: Thu, 24 Dec 2026 22:31:07 GMT Age: None X-Cache: Miss from cloudfront
+0050 previous close 89.25 on 2026-12-24
+A=2026-12-25 az=2026-12-28 holiday=True K=25 {'B': 18.557, 'C': 19.598, 'D': 20.111, 'E': 20.738, 'F': 21.05, 'G': 21.309, 'H': 21.709, 'M': 11.71, 'N': 14.82, 'O': 18.71, 'P': 21.14, 'Q': 22.61, 'K': 25, 'BB': 89.25}
+inserted row 5: 2026-12-25 / 2026-12-28 holiday {'B': '18.557', 'C': '19.598', 'D': '20.111', 'E': '20.738', 'F': '21.05', 'G': '21.309', 'H': '21.709', 'M': '11.71', 'N': '14.82', 'O': '18.71', 'P': '21.14', 'Q': '22.61', 'K': '25', 'BB': '89.25'}
+etf_cols: 5722 rows synced; newest row 5 az=2026-12-28 -> BQ=4.125, BR=3.84, BS=None, BT=37.25, BU=39.8365, BV=-0.06492789276166332, BW=None, BX=21.99, BY=21.375333333333334, BZ=0.028755886847768364, CA=None, CB=51.4, CC=50.558, CD=0.01665413979983383
+recalc ok: 4 known bottom errors; signals AK5=00631L AM5=00635U AO5=00631L AQ5=00635U AS5=00635U
+open step skipped: Taiwan market closed today
+audit skipped: audit not due
+DONE: inserted 2026-12-25/2026-12-28
